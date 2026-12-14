@@ -1529,23 +1529,26 @@ const toV = p => new THREE.Vector3(p[0], p[2], -p[1]);   // Rhino Z-up -> Y-up
 
 const TOUCH = matchMedia('(hover: none), (pointer: coarse)').matches || /[?&]touch=1/.test(location.search);
 const PREVIEW = /[?&](hover|tap)=/.test(location.search);
+// size of the drawing area itself, not of the window: on a phone the window is shorter while the keyboard for the
+// entry code is open, and measuring it then would leave the canvas and the cameras with different proportions
+const STAGE = document.getElementById('stage'), vw = () => STAGE.clientWidth || window.innerWidth, vh = () => STAGE.clientHeight || window.innerHeight;
 let renderer;
 try { renderer = new THREE.WebGLRenderer({ antialias: true, stencil: true, preserveDrawingBuffer: PREVIEW, powerPreference: 'default' }); }
 catch (err) { document.getElementById('fail').classList.add('on'); return; }
 renderer.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); document.getElementById('fail').classList.add('on'); });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, TOUCH ? 1.75 : 2));
-renderer.setSize(innerWidth, innerHeight);
+renderer.setSize(vw(), vh());
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.getElementById('stage').appendChild(renderer.domElement);
 renderer.autoClear = false; renderer.setClearColor(0xf5f3ef, 1);
 const scene = new THREE.Scene();      // terrain pass (+ invisible shadow casters)
 const sceneM = new THREE.Scene();     // massing pass, drawn on top with a clean depth buffer
-const camera = new THREE.PerspectiveCamera(22, innerWidth/innerHeight, 1, 2000);
-const PORTRAIT = innerWidth < innerHeight;
+const camera = new THREE.PerspectiveCamera(22, vw()/vh(), 1, 2000);
+const PORTRAIT = vw() < vh();
 // opening views chosen by Vis: low oblique on desktop, steeper view on a portrait phone
 const HOME = PORTRAIT ? new THREE.Vector3().setFromSphericalCoords(128, 56*Math.PI/180, 214*Math.PI/180)
                       : new THREE.Vector3().setFromSphericalCoords(122, 65*Math.PI/180, 197*Math.PI/180);
-function frame() { const a = innerWidth/innerHeight; const f = a < 1.4 ? Math.min(2.4, Math.pow(1.4/a, 0.85)) : 1; camera.aspect = a; camera.updateProjectionMatrix(); return f; }
+function frame() { const a = vw()/vh(); const f = a < 1.4 ? Math.min(2.4, Math.pow(1.4/a, 0.85)) : 1; camera.aspect = a; camera.updateProjectionMatrix(); return f; }
 const cq = new URLSearchParams(location.search).get('cam');
 if (cq) { const [az, po, di] = cq.split(',').map(Number); HOME.setFromSphericalCoords(di, po*Math.PI/180, az*Math.PI/180); }
 camera.position.copy(HOME).multiplyScalar(frame());
@@ -1804,7 +1807,7 @@ document.querySelectorAll('#layers input').forEach(i => i.addEventListener('chan
 const tip = document.getElementById('tip'); const ray = new THREE.Raycaster(); const mouse = new THREE.Vector2(2, 2);
 let hovered = null, liftTarget = 0, lift = 0, mx = 0, my = 0, active = 0, floorHover = 0;
 function setActive(l) { active = l; liftTarget = l === 1 ? 1 : 0; if (hovered && hovered.userData.kind === 'space' && hovered.userData.level && hovered.userData.level !== l) setHover(null); controls.autoRotate = false; }
-const setMouse = (x, y) => { mouse.x = x/innerWidth*2 - 1; mouse.y = -y/innerHeight*2 + 1; mx = x; my = y; };
+const setMouse = (x, y) => { mouse.x = x/vw()*2 - 1; mouse.y = -y/vh()*2 + 1; mx = x; my = y; };
 if (!TOUCH) {
   addEventListener('pointermove', e => { if (e.pointerType === 'mouse') setMouse(e.clientX, e.clientY); });
   document.addEventListener('mouseleave', () => mouse.set(2, 2));
@@ -1937,7 +1940,7 @@ function animate() {
     _d.copy(u.base).multiplyScalar(HOVER_DARK); _c.copy(u.base).lerp(_d, u.f); m.material.color.copy(WHITE).lerp(_c, c);
     u.edge.material.opacity = (isH ? 0.95 : 0.6)*(u.level === 2 ? (1 - 0.75*k) : 1)*c*(isCirc(u) ? 1 : keepE);
   });
-  if (!TOUCH) tip.style.transform = `translate(${Math.min(mx + 18, innerWidth - 200)}px, ${Math.min(my + 14, innerHeight - 110)}px)`;
+  if (!TOUCH) tip.style.transform = `translate(${Math.min(mx + 18, vw() - 200)}px, ${Math.min(my + 14, vh() - 110)}px)`;
   shadowGroups.forEach((g, layer) => g.visible = layer.visible); shadowGroupsM.forEach((g, layer) => g.visible = layer.visible);
   controls.update();
   renderer.clear(); renderer.render(scene, camera);
@@ -1949,15 +1952,17 @@ function animate() {
     renderer.clearDepth(); renderer.render(sceneC, camera);
   }
 }
-addEventListener('resize', () => { frame(); renderer.setSize(innerWidth, innerHeight); });
+let sizeW = vw(), sizeH = vh();
+function resize() { if (vw() === sizeW && vh() === sizeH) return; sizeW = vw(); sizeH = vh(); frame(); renderer.setSize(vw(), vh()); }
+addEventListener('resize', resize); new ResizeObserver(resize).observe(STAGE);
 // preview hook: ?hover=<layer>
 const q = new URLSearchParams(location.search).get('hover') || new URLSearchParams(location.search).get('tap');
-if (q) { window.__FORCE__ = true; const o = pickables[D.spaces.findIndex(sp => sp.layer === q)]; setActive(o.userData.level); liftT = active === 1 ? 1 : 0; mx = innerWidth*0.56; my = innerHeight*0.52; hovered = null; setHover(o); }
+if (q) { window.__FORCE__ = true; const o = pickables[D.spaces.findIndex(sp => sp.layer === q)]; setActive(o.userData.level); liftT = active === 1 ? 1 : 0; mx = vw()*0.56; my = vh()*0.52; hovered = null; setHover(o); }
 const qf = new URLSearchParams(location.search).get('floor'); if (qf) { window.__FORCE__ = true; floorHover = +qf; }
 const qo = new URLSearchParams(location.search).get('open'); if (qo) { window.__FORCE__ = true; setActive(+qo); liftT = active === 1 ? 1 : 0; }
 if (/[?&]real=1/.test(location.search)) { setLayer('real', true); setLayer('trees', false); }
 const qt = new URLSearchParams(location.search).get('tree');
-if (qt) { window.__FORCE__ = true; const pk = plantPicks.find(p => p.userData.rec.a[0][1] === qt && p.userData.group.parent.visible); mx = innerWidth*0.56; my = innerHeight*0.45; setHover(pk); }
+if (qt) { window.__FORCE__ = true; const pk = plantPicks.find(p => p.userData.rec.a[0][1] === qt && p.userData.group.parent.visible); mx = vw()*0.56; my = vh()*0.45; setHover(pk); }
 document.querySelector('.hint').innerHTML = TOUCH ? 'Tap a floor to open &nbsp;·&nbsp; tap a room or tree' : 'Hover a floor &nbsp;·&nbsp; click to open &nbsp;·&nbsp; drag to orbit';
 animate();
 })();
