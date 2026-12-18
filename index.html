@@ -1996,6 +1996,7 @@ function sunPos(doy, minutes) {   // NOAA approximation; returns azimuth (deg fr
   return { az, el: 90 - zen/rad };
 }
 const tS = document.getElementById('tS'), dS = document.getElementById('dS');
+dS.min = 172; dS.max = 355; if (+dS.value < 172 || +dS.value > 355) dS.value = 172;   // date slider runs summer solstice (21 Jun) to winter solstice (21 Dec)
 const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 function applySun() {
   const doy = +dS.value, mins = +tS.value, p = sunPos(doy, mins), rad = Math.PI/180;
